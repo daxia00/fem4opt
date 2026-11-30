@@ -42,7 +42,7 @@ function x_new = BESO_update(x, alpha_i, vol_new, elem_area, scope, AR_max, x_mi
 %% 默认参数
 % 中间参数可以省略，但末尾参数不能跳过。例如只要设置 scope 时，
 % 仍须将 elem_area 写出，或传入 [] 让函数使用默认的 elem_area。
-if nargin < 4 || isempty(elem_area)
+if nargin < 4 || isempty(elem_area) || (isscalar(elem_area) && elem_area == 1)
     elem_area = ones(size(x));
 end
 if nargin < 5 || isempty(scope)
