@@ -11,7 +11,7 @@ function display_3D(rho, varargin)
 % 名称-值对参数:
 %   Field    : 着色用标量场（仅体素模式生效），缺省为 rho
 %   Mask     : 逻辑数组，true 的单元被隐藏
-%   Range    : 颜色范围 [cmin cmax]，缺省自动
+%   Range    : 颜色范围 [cmin cmax]，缺省自动；显示范围向外取整到 10 的倍数
 %   Title    : 图标题字符串
 %   Colormap : 色图矩阵 (N x 3)，缺省 turbo
 %   Colorbar : 是否显示 colorbar（逻辑），缺省 true
@@ -33,6 +33,7 @@ parse(p, rho, varargin{:});
 f     = p.Results.Field;    if isempty(f),    f    = rho; end
 mask  = p.Results.Mask;     if isempty(mask), mask = false(size(rho)); end
 cr    = p.Results.Range;    if isempty(cr),   cr   = double([min(f(:)), max(f(:))]); end
+cr = roundColorRange(cr);
 cmap  = p.Results.Colormap; if isempty(cmap), cmap = turbo(256); end
 tstr  = p.Results.Title;
 showbar = p.Results.Colorbar;
@@ -115,11 +116,10 @@ else
         if cr(2) > cr(1), clim(cr); end
         if showbar
             cb = colorbar;
-            % 强制刻度覆盖完整范围，两端精确显示上下限
             cb.Ticks = linspace(cr(1), cr(2), 5);
             cb.TickLabels = arrayfun(@(v) num2str(v, '%.4g'), cb.Ticks, ...
                                      'UniformOutput', false);
-            cb.FontSize = 18;
+            cb.FontSize = 16;
         end
     end
 end
@@ -161,4 +161,11 @@ end
 base = [i - 1, nely - j, k - 1];             % 单元基准角 (x,y,z)
 V = [base + offs(1, :); base + offs(2, :); base + offs(3, :); base + offs(4, :)];
 F = repmat((1:n)', 1, 4) + (0:3) * n;        % 面连接（跨组索引）
+end
+
+function cr = roundColorRange(cr)
+cr = [floor(cr(1) / 10) * 10, ceil(cr(2) / 10) * 10];
+if cr(2) <= cr(1)
+    cr(2) = cr(1) + 10;
+end
 end

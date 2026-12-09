@@ -13,7 +13,8 @@ function display_2D(rho, varargin)
 % 名称-值对参数:
 %   Field    : 着色用标量场，缺省为 rho
 %   Mask     : 逻辑数组，true 的单元被隐藏（仅额外隐藏实体单元）
-%   Range    : 颜色范围 [cmin cmax]，缺省自动（忽略被隐藏单元）
+%   Range    : 颜色范围 [cmin cmax]，缺省自动（忽略被隐藏单元）；
+%              显示范围向外取整到 10 的倍数
 %   Title    : 图标题字符串
 %   Colormap : 色图矩阵 (N x 3)，缺省 turbo
 %   Colorbar : 是否显示 colorbar（逻辑），缺省 true
@@ -66,6 +67,7 @@ if isempty(cr)
         end
     end
 end
+cr = roundColorRange(cr);
 
 % 平滑模式：仿 FPTO2D 的“光滑边界表示”，得到平滑且轮廓清晰的结构：
 %   1) 对单元场做高斯平滑（内部常量 ssig），消除单元级锯齿；
@@ -138,7 +140,6 @@ if ~isempty(tstr)
 end
 if showbar
     cb = colorbar;
-    % 强制刻度覆盖完整范围，两端精确显示上下限
     cb.Ticks = linspace(cr(1), cr(2), 5);
     cb.TickLabels = arrayfun(@(v) num2str(v, '%.4g'), cb.Ticks, ...
                              'UniformOutput', false);
@@ -167,4 +168,11 @@ Ap = A(ri, ci);
 B  = conv2(Ap, g(:),  'same');   % 竖向平滑
 B  = conv2(B,  g(:)', 'same');   % 横向平滑
 B  = B(r+1:end-r, r+1:end-r);
+end
+
+function cr = roundColorRange(cr)
+cr = [floor(cr(1) / 10) * 10, ceil(cr(2) / 10) * 10];
+if cr(2) <= cr(1)
+    cr(2) = cr(1) + 10;
+end
 end
