@@ -18,6 +18,7 @@ function display_2D(rho, varargin)
 %   Title    : 图标题字符串
 %   Colormap : 色图矩阵 (N x 3)，缺省 turbo
 %   Colorbar : 是否显示 colorbar（逻辑），缺省 true
+%   IncludeColorbarBounds : 逻辑开关，true 时将上下限加入刻度；缺省 false
 %   Smooth   : true 仿 FPTO2D 的光滑边界表示（单元级锥形密度滤波 + 细化插值 +
 %              二分阈值 + 等值线清晰轮廓）；false 逐单元硬边显示（缺省）
 
@@ -32,6 +33,7 @@ addParameter(p, 'Range', [], @(v) isempty(v) || (numel(v) == 2 && v(2) > v(1)));
 addParameter(p, 'Title', '');
 addParameter(p, 'Colormap', [], @(v) isempty(v) || size(v, 2) == 3);
 addParameter(p, 'Colorbar', true, @islogical);
+addParameter(p, 'IncludeColorbarBounds', false, @(v) islogical(v) && isscalar(v));
 addParameter(p, 'Smooth', false, @islogical);
 parse(p, rho, varargin{:});
 
@@ -41,6 +43,7 @@ cr    = p.Results.Range;
 cmap  = p.Results.Colormap; if isempty(cmap), cmap = turbo(256); end
 tstr  = p.Results.Title;
 showbar = p.Results.Colorbar;
+includeBounds = p.Results.IncludeColorbarBounds;
 smooth  = p.Results.Smooth;
 
 % ssig：内部平滑强度常量（非接口参数），仅 smooth=true 时用于高斯平滑单元场。
@@ -140,9 +143,9 @@ if ~isempty(tstr)
 end
 if showbar
     cb = colorbar;
-    cb.Ticks = linspace(cr(1), cr(2), 5);
-    cb.TickLabels = arrayfun(@(v) num2str(v, '%.4g'), cb.Ticks, ...
-                             'UniformOutput', false);
+    if includeBounds
+        cb.Ticks = linspace(cr(1), cr(2), 5);
+    end
     cb.FontSize = 16;
 end
 

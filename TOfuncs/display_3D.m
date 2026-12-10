@@ -16,6 +16,7 @@ function display_3D(rho, varargin)
 %   Title    : 图标题字符串
 %   Colormap : 色图矩阵 (N x 3)，缺省 turbo
 %   Colorbar : 是否显示 colorbar（逻辑），缺省 true
+%   IncludeColorbarBounds : 逻辑开关，true 时将上下限加入刻度；缺省 false
 %   Smooth   : true 平滑显示（top3D125 配色）；false 体素彩色显示（缺省）
 
 %  最后修改: 
@@ -29,6 +30,7 @@ addParameter(p, 'Range', [], @(v) isempty(v) || (numel(v) == 2 && v(2) > v(1)));
 addParameter(p, 'Title', '');
 addParameter(p, 'Colormap', [], @(v) isempty(v) || size(v, 2) == 3);
 addParameter(p, 'Colorbar', true, @islogical);
+addParameter(p, 'IncludeColorbarBounds', false, @(v) islogical(v) && isscalar(v));
 addParameter(p, 'Smooth', false, @islogical);
 parse(p, rho, varargin{:});
 f     = p.Results.Field;    if isempty(f),    f    = rho; end
@@ -41,6 +43,7 @@ end
 cmap  = p.Results.Colormap; if isempty(cmap), cmap = turbo(256); end
 tstr  = p.Results.Title;
 showbar = p.Results.Colorbar;
+includeBounds = p.Results.IncludeColorbarBounds;
 smooth  = p.Results.Smooth;
 
 [nely, nelx, nelz] = size(rho);
@@ -120,9 +123,9 @@ else
         if cr(2) > cr(1), clim(cr); end
         if showbar
             cb = colorbar;
-            cb.Ticks = linspace(cr(1), cr(2), 5);
-            cb.TickLabels = arrayfun(@(v) num2str(v, '%.4g'), cb.Ticks, ...
-                                     'UniformOutput', false);
+            if includeBounds
+                cb.Ticks = linspace(cr(1), cr(2), 5);
+            end
             cb.FontSize = 16;
         end
     end
