@@ -1,4 +1,5 @@
-% CALFEM - A Finite Element Toolbox.
+% fem4opt - 有限元运算函数库 (fem)，A Finite Element Toolbox.
+% 本目录为 fem4opt 的有限元模块，基础文件来自 CALFEM 3.6。
 % Version 3.6    2022-01-14
 %
 % Copyright (c)  Division of Structural Mechanics and
