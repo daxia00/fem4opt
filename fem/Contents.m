@@ -45,6 +45,7 @@
 %
 % Solid element functions.
 %   plante     - Compute element matrix for triangular element.
+%   plantb     - Compute strain-displacement matrix B for triangular element.
 %   plants     - Compute stress and strain in triangular element.
 %   plantf     - Compute internal element forces in triangular element.
 %   planqe     - Compute element matrix for quadrilateral element.
@@ -62,6 +63,7 @@
 %   soli8e     - Compute element matrix for 8 node 3D isoparametric element.
 %   soli8s     - Compute stress and strain in 8 node 3D isoparametric element.
 %   soli8f     - Compute internal element forces, 8 node 3D isoparametric element.
+%   vonMises   - Compute von Mises equivalent stress from element stresses.
 %
 % Beam element functions.
 %_  beam1e

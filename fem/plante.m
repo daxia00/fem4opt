@@ -1,139 +1,251 @@
-  function [Ke,fe]=plante(ex,ey,ep,D,eq)
-% Ke=plante(ex,ey,ep,D)
-% [Ke,fe]=plante(ex,ey,ep,D,eq)
-%-------------------------------------------------------------
-% PURPOSE
-%  Calculate the stiffness matrix for a triangular plane stress
-%  or plane strain element.
+function [Ke,fe]=plante(ex,ey,ep,D,eq)
+%PLANTE Compute stiffness matrix for a triangular constant-strain element.
 %
-% INPUT:  ex = [x1 x2 x3]         element coordinates
-%         ey = [y1 y2 y3]
-%         or
-%         ex = [x11 x12 x13;      one row of coordinates per element,
-%               ...                all N elements are treated in one call
-%               xN1 xN2 xN3]
-%         ey = [y11 y12 y13;
-%               ...
-%               yN1 yN2 yN3]
-% 
-%         ep = [ptype t ]         ptype: analysis type
-%                                 t: thickness
-% 
-%         D                       constitutive matrix
+%   Ke = PLANTE(ex,ey,ep,D)
+%   [Ke,fe] = PLANTE(ex,ey,ep,D,eq)
 %
-%         eq = [bx;               bx: body force x-dir
-%               by]               by: body force y-dir
+%   PLANTE computes the element stiffness matrix Ke and, if requested,
+%   the equivalent nodal force vector fe for a triangular constant-strain
+%   element (CST).
 %
-% OUTPUT: Ke : element stiffness matrix (6 x 6) for a single element,
-%              (6N x 6) when ex and ey contain N elements, the 6 x 6
-%              block of element e in rows 6*(e-1)+1 : 6*e
-%         fe : equivalent nodal forces (6 x 1) for a single element,
-%              (6N x 1) when ex and ey contain N elements, stacked in
-%              the same element by element order as Ke
-%-------------------------------------------------------------
-
-% LAST MODIFIED: GitHub Copilot (deepseek-v4-flash)  2026-11-13
-% REVIEWED BY  : Hying
-% Change Log (relative to the original implementation by M Ristinmaa):
-% 1. Vectorized. ex and ey may now be N x 3 matrices, one row per element,
-%    and all N elements are treated in a single call. The element matrices
-%    are returned stacked in rows, Ke is 6N x 6 and fe is 6N x 1, which is
-%    the layout expected by assem. A single element still returns 6 x 6 and
-%    6 x 1, so existing callers are unaffected.
-% 2. The element matrix is no longer obtained by inverting the 6 x 6 matrix
-%    C (B = B0*inv(C)). The closed form of the constant strain triangle
-%    B-matrix is used instead, which only needs the shape function
-%    derivatives (b_i, c_i) of the three nodes.
-% 3. The 3 x 3 material matrix Dm and the nodal load weights are formed
-%    once per call instead of once per element.
-% 4. Ke of all elements is built from three outer products,
-%    Ke(i,j) = sum(q) Bq(i)*(Dm*B')(q,j), which removes both the element
-%    loop and the 9 term double sum of the original loop formulation.
-% 5. A degenerate element (zero area) now only returns NaN; the singular
-%    matrix warning of the former ]/C operation is gone.
-% 6. The plane stress / plane strain treatment of D and the error message
-%    for an invalid ptype are unchanged.
-% 7. Uses implicit expansion of singleton dimensions, which requires
-%    MATLAB R2016b or newer.
+%   Inputs:
+%       ex, ey - Node coordinates. 1x3 shared by all elements, or Nx3
+%                with one row per element.
+%       ep     - Element parameters. 1x2 [ptype t] shared, or Nx2 with
+%                one row per element. ptype: 1 = plane stress,
+%                2 = plane strain; t = thickness.
+%       D      - Constitutive matrix, 3x3, 4x4 or 6x6.
+%       eq     - Optional body force [bx by]. 1x2 shared, or Nx2 with
+%                one row per element.
+%
+%   Outputs:
+%       Ke     - 6x6 for one element. For N elements, (6N)x6 with the
+%                6x6 block of element e in rows 6*(e-1)+1 : 6*e.
+%       fe     - 6x1 for one element. For N elements, (6N)x1 in the
+%                same element-by-element order as Ke.
+%
+%   Notes:
+%       This is a vectorized, teaching-oriented CST implementation based
+%       on the sub-block formula in Section 13 of the CST derivation notes:
+%         K_ij = t/(4A) * [ d1*bi*bj + d3*ci*cj,  d2*bi*cj + d3*ci*bj ;
+%                           d2*ci*bj + d3*bi*cj,  d1*ci*cj + d3*bi*bj ]
+%       where dNi/dx = bi/(2A), dNi/dy = ci/(2A).
+%
+%       Performance details:
+%        * No B(3,6,N), DB or BtDB page arrays are stored.
+%        * Only the 6 upper-triangular 2x2 sub-blocks (i<=j) are filled;
+%          K_ji = K_ij^T supplies the rest.
+%        * Standard isotropic D uses the compact d1,d2,d3 formula;
+%          general 3x3 Dm uses the full symmetric formula.
+%        * The only loops are over the 6 constant node pairs, not over N.
+%
+%   See also PLANTS, PLANTB, VONMISES.
+%
+%   Last modified: GitHub Copilot  2026-12-30
+%   Reviewed by  : Hying
+%   Change log:
+%       1. Rewritten for performance using the CST sub-block formula,
+%          avoiding temporary B(3,6,N), DB and BtDB page arrays.
+%       2. Added the compact isotropic formula for standard D.
+%       3. Supports batch inputs: ex, ey (1x3 or Nx3), ep (1x2 or Nx2),
+%          and eq (1x2 or Nx2), one element per row.
+%       4. Expanded teaching comments for beginners.
 %-------------------------------------------------------------
 
-%% Element and material data
-ptype=ep(1);                    % 1 = plane stress, 2 = plane strain
-t=ep(2);                        % thickness
-
-bx=0.; by=0.; if nargin==5;  bx=eq(1); by=eq(2); end   % body force
-
-%% Accept both a single element (1 x 3) and a set of elements (N x 3)
-%  After this, every row of ex/ey holds the three node coordinates of one
-%  element and all quantities below are computed for all rows at once.
+%% 1. Input organization
+% Goal: after this section, ex, ey, ep and eq all have one row per element.
+% A user may pass a single element (row vector) or many elements (matrix).
 if isvector(ex);  ex=reshape(ex,1,[]);  end
 if isvector(ey);  ey=reshape(ey,1,[]);  end
-
-N=size(ex,1);                   % number of elements
-
-%% Element geometry
-x1=ex(:,1); x2=ex(:,2); x3=ex(:,3);
-y1=ey(:,1); y2=ey(:,2); y3=ey(:,3);
-
-dA=(x2-x1).*(y3-y1)-(x3-x1).*(y2-y1);   % dA = 2*A, signed area
-A=dA/2;                                 % element area
-
-% shape function derivatives, b(:,i) = dNi/dx, c(:,i) = dNi/dy
-b=[y2-y3, y3-y1, y1-y2];
-c=[x3-x2, x1-x3, x2-x1];
-
-%% Rows of the strain-displacement matrix, without the 1/(2*A) factor
-%  B = [b1  0 b2  0 b3  0
-%        0 c1  0 c2  0 c3
-%       c1 b1 c2 b2 c3 b3]/(2*A)
-%  B1 gives eps_x, B2 gives eps_y and B3 gives gamma_xy. Each row is kept
-%  as an N x 6 array, one row per element.
-z=zeros(N,1);
-B1=[b(:,1) z b(:,2) z b(:,3) z];
-B2=[z c(:,1) z c(:,2) z c(:,3)];
-B3=[c(:,1) b(:,1) c(:,2) b(:,2) c(:,3) b(:,3)];
-
-%% Material matrix (same for all elements, therefore formed only once)
-colD=size(D,2);
-
-switch ptype
-  case 1                                   % plane stress
-    if colD>3                              % 3D D given: condense to 3 x 3
-      Cm=inv(D);
-      Dm=inv(Cm([1 2 4],[1 2 4]));
-    else
-      Dm=D;
-    end
-  case 2                                   % plane strain
-    if colD>3                              % 3D D given: take in-plane part
-      Dm=D([1 2 4],[1 2 4]);
-    else
-      Dm=D;
-    end
-  otherwise
-    error('Error ! Check first argument, ptype=1 or 2 allowed')
+if size(ex,2)~=3 || size(ey,2)~=3
+  error('plante: ex and ey must each have 3 columns, one per element node.');
 end
 
-%% Element stiffness matrices, Ke = B'*Dm*B*A*t, for all elements at once
-%  Element (i,j) of Ke reads  Ke(i,j) = sum(q) Bq(i)*(Dm*B')(q,j), with Bq
-%  being row q of B*2*A. The double sum over p and q is folded into the
-%  three vectors T1..T3, so only three outer products remain.
-T1=Dm(1,1)*B1+Dm(1,2)*B2+Dm(1,3)*B3;      % row 1 of Dm*B' = Dm(1,:)*B
-T2=Dm(2,1)*B1+Dm(2,2)*B2+Dm(2,3)*B3;      % row 2 of Dm*B'
-T3=Dm(3,1)*B1+Dm(3,2)*B2+Dm(3,3)*B3;      % row 3 of Dm*B'
+if isvector(ep);  ep=reshape(ep,1,[]);  end
+if size(ep,2)~=2
+  error('plante: ep must be 1x2 (shared) or Nx2 (one row per element).');
+end
 
-Ke=B1.*permute(T1,[1 3 2]) ...    % outer products Bq x Tq, N x 6 x 6
-  +B2.*permute(T2,[1 3 2]) ...
-  +B3.*permute(T3,[1 3 2]);
+if nargin<5 || isempty(eq);  eq=[0 0];  end
+if isvector(eq);  eq=reshape(eq,1,[]);  end
+if size(eq,2)~=2
+  error('plante: eq must be 1x2 (shared) or Nx2 (one row per element).');
+end
 
-% scale with A*t/(2*A)^2 = t/(2*dA), one factor per element
-Ke=Ke.*reshape(A*t./dA.^2,N,1,1);
+% The element count N is the largest row count among the batch inputs.
+% Every input may have 1 row (shared) or N rows (one per element).
+nex=size(ex,1);  ney=size(ey,1);
+nep=size(ep,1);  neq=size(eq,1);
+N=max([nex,ney,nep,neq]);
 
-% stack the blocks: N x 6 x 6 -> 6N x 6, the block of element e is placed
-% in rows 6*(e-1)+1 : 6*e, i.e. the matrix is ordered element by element
-Ke=reshape(permute(Ke,[2 1 3]),6*N,6);
+if nex~=1 && nex~=N
+  error('plante: ex must have 1 row (shared) or N rows (one per element).');
+end
+if ney~=1 && ney~=N
+  error('plante: ey must have 1 row (shared) or N rows (one per element).');
+end
+if nep~=1 && nep~=N
+  error('plante: ep must have 1 row (shared) or N rows (one per element).');
+end
+if neq~=1 && neq~=N
+  error('plante: eq must have 1 row (shared) or N rows (one per element).');
+end
 
-%% Equivalent nodal forces, fe = A/3*[bx by bx by bx by]'*t
-fe=(A*t/3)*[bx by bx by bx by]; % N x 1 times 1 x 6 -> N x 6, one row per element
-fe=reshape(fe.',6*N,1);         % stacked element by element, same order as Ke
+% Expand shared inputs to N rows so every calculation below is
+% "one row = one element".
+if nex==1 && N>1;  ex=repmat(ex,N,1);  end
+if ney==1 && N>1;  ey=repmat(ey,N,1);  end
+if nep==1 && N>1;  ep=repmat(ep,N,1);  end
+if neq==1 && N>1;  eq=repmat(eq,N,1);  end
+
+% ptype selects plane stress (1) or plane strain (2).
+% All elements in one call must share the same ptype.
+ptype=ep(1,1);
+if any(ep(:,1)~=ptype)
+  error('plante: all elements must use the same ptype.');
+end
+if ptype~=1 && ptype~=2
+  error('plante: ptype must be 1 (plane stress) or 2 (plane strain).');
+end
+t=ep(:,2);                      % N x 1 thickness, one per element
+bx=eq(:,1);  by=eq(:,2);        % N x 1 body force components
+
+if size(D,1)~=size(D,2) || size(D,2)<3
+  error('plante: D must be a 3x3, 4x4 or 6x6 square matrix.');
+end
+colD=size(D,2);
+
+%% 2. Element geometry
+% For each element, the 3 nodes are numbered 1,2,3 counter-clockwise.
+% Node coordinates: (x1,y1), (x2,y2), (x3,y3).
+x1=ex(:,1);  x2=ex(:,2);  x3=ex(:,3);
+y1=ey(:,1);  y2=ey(:,2);  y3=ey(:,3);
+
+% 2A = signed area times 2.
+% For counter-clockwise nodes dA > 0. Keep the sign: A and b,c must use
+% the same sign convention. Do not take abs(dA) here.
+dA=(x2-x1).*(y3-y1)-(x3-x1).*(y2-y1);   % dA = 2A
+A=dA/2;                                  % signed element area
+
+% Shape-function derivative numerators:
+%   dN1/dx = b1/(2A),  dN1/dy = c1/(2A), and similarly for nodes 2 and 3.
+% b and c are N x 3: column i belongs to node i, row e to element e.
+b=[y2-y3, y3-y1, y1-y2];                % N x 3
+c=[x3-x2, x1-x3, x2-x1];                % N x 3
+
+%% 3. In-plane material matrix Dm
+% The CST only needs the 3x3 in-plane part:
+%   Dm = [ D11 D12 D13 ;
+%          D21 D22 D23 ;
+%          D31 D32 D33 ]  in the order [sx sy txy].
+% If D is already 3x3, it is used directly.
+% If D is 4x4/6x6, the in-plane components are at indices [1 2 4]:
+%   plane stress : condense D by enforcing sigma_z = 0
+%                  Dm = inv( inv(D)(idx,idx) )
+%   plane strain : take the in-plane sub-matrix D(idx,idx)
+switch ptype
+  case 1
+    if colD>3
+      Cm=inv(D);                 % full compliance matrix
+      Dm=inv(Cm([1 2 4],[1 2 4]));  % condense to plane stress
+    else
+      Dm=D;
+    end
+  case 2
+    if colD>3
+      Dm=D([1 2 4],[1 2 4]);     % take in-plane part
+    else
+      Dm=D;
+    end
+end
+
+%% 4. Element stiffness: vectorized 2x2 sub-block assembly
+% Each node has two dofs (u,v). The 6x6 element matrix has 3x3 blocks:
+%   Ke = [ K11 K12 K13 ;
+%          K21 K22 K23 ;
+%          K31 K32 K33 ]
+% where each K_ij is 2x2. Because K_ji = K_ij^T (Dm is symmetric),
+% only the 6 blocks with i <= j need to be computed.
+s    = t./(4*A);             % factor t/(4A) for each element
+base = 6*(0:N-1).';         % row offset of the first dof of each element
+
+% Check whether the compact isotropic formula can be used:
+% no normal-shear coupling (D13=D31=D23=D32=0), and D11=D22, D12=D21.
+% For standard isotropic plane stress/strain this is true.
+tol = 1e-12*max(abs(Dm(:)));
+isIso = abs(Dm(1,3))<=tol && abs(Dm(3,1))<=tol && ...
+        abs(Dm(2,3))<=tol && abs(Dm(3,2))<=tol && ...
+        abs(Dm(1,1)-Dm(2,2))<=tol && abs(Dm(1,2)-Dm(2,1))<=tol;
+
+if isIso
+  % Isotropic: only 3 constants are needed.
+  d1=Dm(1,1);  d2=Dm(1,2);  d3=Dm(3,3);
+else
+  % General symmetric 3x3 Dm: use all 6 independent constants.
+  a11=Dm(1,1);  a12=Dm(1,2);  a13=Dm(1,3);
+  a22=Dm(2,2);  a23=Dm(2,3);  a33=Dm(3,3);
+end
+
+% Ke is stacked element by element, so element e uses rows
+% 6*(e-1)+1 : 6*e. Each block row contains 6 columns for local dofs.
+Ke = zeros(6*N,6);
+
+% Loop over the 3 node pairs i,j (only i <= j, i.e. 6 blocks).
+% This is a constant loop of 6 iterations, not a loop over elements.
+for i=1:3
+  bi=b(:,i);  ci=c(:,i);        % N x 1 vectors for all elements
+  ru=base+(2*i-1);              % row indices of u_i
+  rv=base+(2*i);                % row indices of v_i
+
+  for j=i:3
+    bj=b(:,j);  cj=c(:,j);      % N x 1 vectors for all elements
+
+    % Products used in the 2x2 sub-block K_ij.
+    % Each variable is N x 1, so all elements are computed at once.
+    bi_bj = bi.*bj;   bi_cj = bi.*cj;
+    ci_bj = ci.*bj;   ci_cj = ci.*cj;
+
+    if isIso
+      % Compact isotropic formula from the notes:
+      % K_ij = t/(4A) * [ d1*bi*bj + d3*ci*cj,  d2*bi*cj + d3*ci*bj ;
+      %                   d2*ci*bj + d3*bi*cj,  d1*ci*cj + d3*bi*bj ]
+      k11 = s .* (d1*bi_bj + d3*ci_cj);
+      k12 = s .* (d2*bi_cj + d3*ci_bj);
+      k21 = s .* (d2*ci_bj + d3*bi_cj);
+      k22 = s .* (d1*ci_cj + d3*bi_bj);
+    else
+      % General symmetric 3x3 Dm sub-block formula (same as B*Dm*B^T).
+      k11 = s .* (a11*bi_bj + a13*(bi_cj+ci_bj) + a33*ci_cj);
+      k12 = s .* (a12*bi_cj + a23*ci_cj + a13*bi_bj + a33*ci_bj);
+      k21 = s .* (a12*ci_bj + a13*bi_bj + a23*ci_cj + a33*bi_cj);
+      k22 = s .* (a22*ci_cj + a23*(bi_cj+ci_bj) + a33*bi_bj);
+    end
+
+    % Column indices of u_j and v_j in the 6x6 element matrix.
+    cu=2*j-1;  cv=2*j;
+    Ke(ru,cu)=k11;
+    Ke(ru,cv)=k12;
+    Ke(rv,cu)=k21;
+    Ke(rv,cv)=k22;
+
+    if j>i
+      % Fill the lower block K_ji = K_ij^T:
+      %   [ k11 k12 ; k21 k22 ]^T = [ k11 k21 ; k12 k22 ]
+      ruj=base+(2*j-1);
+      rvj=base+(2*j);
+      Ke(ruj,2*i-1)=k11;
+      Ke(ruj,2*i  )=k21;
+      Ke(rvj,2*i-1)=k12;
+      Ke(rvj,2*i  )=k22;
+    end
+  end
+end
+
+%% 5. Equivalent nodal forces
+% Uniform body force (bx,by) is distributed equally to the 3 nodes:
+%   fe = (A*t/3) * [bx by bx by bx by]'
+% This is the same as integrating N'*b*t over the triangular area.
+w   = A.*t/3;                           % N x 1 weight per node
+fe3 = w .* [bx, by, bx, by, bx, by];    % N x 6, one row per element
+fe  = reshape(fe3.',6*N,1);             % stack element by element
 %--------------------------end--------------------------------
