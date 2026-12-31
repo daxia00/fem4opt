@@ -47,13 +47,13 @@ function [es,et]=flw2qs(ex,ey,ep,D,ed,eq)
   ey4=[ey(4) ey(1) ym];
 
   [k1,f1]=flw2te(ex1,ey1,ep,D,q);
-  [K,f]=assem(En(1,:),K,k1,f,f1);
+  K=assem(En(1,2:end),K,k1); f=assem(En(1,2:end),f,f1);
   [k1,f1]=flw2te(ex2,ey2,ep,D,q);
-  [K,f]=assem(En(2,:),K,k1,f,f1);
+  K=assem(En(2,2:end),K,k1); f=assem(En(2,2:end),f,f1);
   [k1,f1]=flw2te(ex3,ey3,ep,D,q);
-  [K,f]=assem(En(3,:),K,k1,f,f1);
+  K=assem(En(3,2:end),K,k1); f=assem(En(3,2:end),f,f1);
   [k1,f1]=flw2te(ex4,ey4,ep,D,q);
-  [K,f]=assem(En(4,:),K,k1,f,f1);
+  K=assem(En(4,2:end),K,k1); f=assem(En(4,2:end),f,f1);
 
   [ni nj]=size(ed);
 

@@ -34,13 +34,13 @@ xm=sum(ex)/4; ym=sum(ey)/4;
 if nargin==4  b1=[0;0]; else  b1=eq; end
 
 [ke1,fe1]=plante([ex(1) ex(2) xm],[ey(1) ey(2) ym],ep,D,b1);
-[K,f]=assem([1 1 2 3 4 9 10],K,ke1,f,fe1);
+K=assem([1 2 3 4 9 10],K,ke1); f=assem([1 2 3 4 9 10],f,fe1);
 [ke1,fe1]=plante([ex(2) ex(3) xm],[ey(2) ey(3) ym],ep,D,b1);
-[K,f]=assem([2 3 4 5 6 9 10],K,ke1,f,fe1);
+K=assem([3 4 5 6 9 10],K,ke1); f=assem([3 4 5 6 9 10],f,fe1);
 [ke1,fe1]=plante([ex(3) ex(4) xm],[ey(3) ey(4) ym],ep,D,b1);
-[K,f]=assem([3 5 6 7 8 9 10],K,ke1,f,fe1);
+K=assem([5 6 7 8 9 10],K,ke1); f=assem([5 6 7 8 9 10],f,fe1);
 [ke1,fe1]=plante([ex(4) ex(1) xm],[ey(4) ey(1) ym],ep,D,b1);
-[K,f]=assem([4 7 8 1 2 9 10],K,ke1,f,fe1);
+K=assem([7 8 1 2 9 10],K,ke1); f=assem([7 8 1 2 9 10],f,fe1);
 [Ke,fe]=statcon(K,f,[9;10]);
 
 %--------------------------end--------------------------------

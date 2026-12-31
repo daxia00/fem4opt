@@ -19,10 +19,11 @@ function [Ke,fe]=plante(ex,ey,ep,D,eq)
 %                one row per element.
 %
 %   Outputs:
-%       Ke     - 6x6 for one element. For N elements, (6N)x6 with the
-%                6x6 block of element e in rows 6*(e-1)+1 : 6*e.
-%       fe     - 6x1 for one element. For N elements, (6N)x1 in the
-%                same element-by-element order as Ke.
+%       Ke     - 6x6xN, page e is the 6x6 stiffness matrix of element e.
+%                For one element N=1, MATLAB drops the trailing singleton
+%                page, so the result has size 6x6.
+%       fe     - Nx6, row e is the 1x6 equivalent nodal force vector of
+%                element e.
 %
 %   Notes:
 %       This is a vectorized, teaching-oriented CST implementation based
@@ -50,6 +51,9 @@ function [Ke,fe]=plante(ex,ey,ep,D,eq)
 %       3. Supports batch inputs: ex, ey (1x3 or Nx3), ep (1x2 or Nx2),
 %          and eq (1x2 or Nx2), one element per row.
 %       4. Expanded teaching comments for beginners.
+%       5. Ke is a page array 6x6xN, with one page per element. Entries
+%          are assigned directly to the page dimension without
+%          reshape/permute. fe stays a 2-D stacked column vector (6N)x1.
 %-------------------------------------------------------------
 
 %% 1. Input organization
@@ -167,7 +171,6 @@ end
 % where each K_ij is 2x2. Because K_ji = K_ij^T (Dm is symmetric),
 % only the 6 blocks with i <= j need to be computed.
 s    = t./(4*A);             % factor t/(4A) for each element
-base = 6*(0:N-1).';         % row offset of the first dof of each element
 
 % Check whether the compact isotropic formula can be used:
 % no normal-shear coupling (D13=D31=D23=D32=0), and D11=D22, D12=D21.
@@ -186,16 +189,13 @@ else
   a22=Dm(2,2);  a23=Dm(2,3);  a33=Dm(3,3);
 end
 
-% Ke is stacked element by element, so element e uses rows
-% 6*(e-1)+1 : 6*e. Each block row contains 6 columns for local dofs.
-Ke = zeros(6*N,6);
+% Ke has one 6x6 page per element: Ke(:,:,e) is the matrix of element e.
+Ke = zeros(6,6,N);
 
 % Loop over the 3 node pairs i,j (only i <= j, i.e. 6 blocks).
 % This is a constant loop of 6 iterations, not a loop over elements.
 for i=1:3
   bi=b(:,i);  ci=c(:,i);        % N x 1 vectors for all elements
-  ru=base+(2*i-1);              % row indices of u_i
-  rv=base+(2*i);                % row indices of v_i
 
   for j=i:3
     bj=b(:,j);  cj=c(:,j);      % N x 1 vectors for all elements
@@ -222,21 +222,21 @@ for i=1:3
     end
 
     % Column indices of u_j and v_j in the 6x6 element matrix.
+    % k11,k12,k21,k22 are N x 1, so they address the page dimension
+    % directly without transpose/reshape.
     cu=2*j-1;  cv=2*j;
-    Ke(ru,cu)=k11;
-    Ke(ru,cv)=k12;
-    Ke(rv,cu)=k21;
-    Ke(rv,cv)=k22;
+    Ke(2*i-1,cu,:)=k11;
+    Ke(2*i-1,cv,:)=k12;
+    Ke(2*i  ,cu,:)=k21;
+    Ke(2*i  ,cv,:)=k22;
 
     if j>i
       % Fill the lower block K_ji = K_ij^T:
       %   [ k11 k12 ; k21 k22 ]^T = [ k11 k21 ; k12 k22 ]
-      ruj=base+(2*j-1);
-      rvj=base+(2*j);
-      Ke(ruj,2*i-1)=k11;
-      Ke(ruj,2*i  )=k21;
-      Ke(rvj,2*i-1)=k12;
-      Ke(rvj,2*i  )=k22;
+      Ke(2*j-1,2*i-1,:)=k11;
+      Ke(2*j-1,2*i  ,:)=k21;
+      Ke(2*j  ,2*i-1,:)=k12;
+      Ke(2*j  ,2*i  ,:)=k22;
     end
   end
 end
@@ -246,6 +246,5 @@ end
 %   fe = (A*t/3) * [bx by bx by bx by]'
 % This is the same as integrating N'*b*t over the triangular area.
 w   = A.*t/3;                           % N x 1 weight per node
-fe3 = w .* [bx, by, bx, by, bx, by];    % N x 6, one row per element
-fe  = reshape(fe3.',6*N,1);             % stack element by element
+fe = w .* [bx, by, bx, by, bx, by];    % N x 6, one row per element
 %--------------------------end--------------------------------

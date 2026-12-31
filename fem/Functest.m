@@ -43,9 +43,9 @@ function Functest(functype)
     Ke=[1 -1;-1 1];
     fe=[1;1];
     En1=[1 1 2]; En2=[2 2 3];
-    disp('[K,f]=assem(En1,K,Ke,f,fe)')
-    [K,f]=assem(En1,K,Ke,f,fe)
-    [K,f]=assem(En2,K,Ke,f,fe)
+    disp('K=assem(En1(2:end),K,Ke); f=assem(En1(2:end),f,fe)')
+    K=assem(En1(2:end),K,Ke); f=assem(En1(2:end),f,fe)
+    K=assem(En2(2:end),K,Ke); f=assem(En2(2:end),f,fe)
     pause
     Bc=[1 0];
     disp('[d,Q]=solveq(K,f,Bc)')

@@ -48,13 +48,13 @@ ex3=[ex(3) ex(4) xm]; ey3=[ey(3) ey(4) ym];
 ex4=[ex(4) ex(1) xm]; ey4=[ey(4) ey(1) ym];
 
 [ke1,fe1]=plante(ex1,ey1,ep,D,b1);
-[K,f]=assem([1 1 2 3 4 9 10],K,ke1,f,fe1);
+K=assem([1 2 3 4 9 10],K,ke1); f=assem([1 2 3 4 9 10],f,fe1);
 [ke1,fe1]=plante(ex2,ey2,ep,D,b1);
-[K,f]=assem([1 3 4 5 6 9 10],K,ke1,f,fe1);
+K=assem([3 4 5 6 9 10],K,ke1); f=assem([3 4 5 6 9 10],f,fe1);
 [ke1,fe1]=plante(ex3,ey3,ep,D,b1);
-[K,f]=assem([1 5 6 7 8 9 10],K,ke1,f,fe1);
+K=assem([5 6 7 8 9 10],K,ke1); f=assem([5 6 7 8 9 10],f,fe1);
 [ke1,fe1]=plante(ex4,ey4,ep,D,b1);
-[K,f]=assem([1 7 8 1 2 9 10],K,ke1,f,fe1);
+K=assem([7 8 1 2 9 10],K,ke1); f=assem([7 8 1 2 9 10],f,fe1);
 
 A1=1/2*det([ones(3,1) ex1' ey1']);
 A2=1/2*det([ones(3,1) ex2' ey2']);
